@@ -5,15 +5,110 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="TOTP Authenticator is a secure and fast Chrome two-factor code generator with offline TOTP codes, QR import, one-click copy, import/export, and 12 languages."
+      content="Offline Chrome TOTP authenticator for 2FA login. Import QR codes, copy OTP codes, back up accounts, and keep secrets local."
     />
     <meta name="google-site-verification" content="DrwOxH0uM-avcvLawOo-hCM6WYSRuUV37bdxGGksZgQ" />
     <meta name="theme-color" content="#0f172a" />
+    <link rel="canonical" href="https://mfa.xuejy.com/" />
+    <link rel="alternate" hreflang="x-default" href="https://mfa.xuejy.com/" />
+    <link rel="alternate" hreflang="en-US" href="https://mfa.xuejy.com/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://mfa.xuejy.com/zh/" />
     <link rel="icon" type="image/png" href="/icon128.png" />
-    <title>TOTP Authenticator - 2FA OTP Code Generator</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="TOTP Authenticator" />
+    <meta property="og:title" content="TOTP Authenticator for Chrome - Offline 2FA Code Generator" />
+    <meta
+      property="og:description"
+      content="Generate TOTP codes offline in Chrome. Import QR codes, copy OTP codes quickly, back up accounts, and keep secrets local."
+    />
+    <meta property="og:url" content="https://mfa.xuejy.com/" />
+    <meta property="og:image" content="https://mfa.xuejy.com/icon128.png" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="TOTP Authenticator for Chrome - Offline 2FA Code Generator" />
+    <meta
+      name="twitter:description"
+      content="Offline Chrome 2FA code generator with QR import, one-click copy, backup, and 12 languages."
+    />
+    <meta name="twitter:image" content="https://mfa.xuejy.com/icon128.png" />
+    <title>TOTP Authenticator for Chrome - Offline 2FA Code Generator</title>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "TOTP Authenticator for Chrome - Offline 2FA Code Generator",
+        "applicationCategory": "SecurityApplication",
+        "operatingSystem": "Chrome",
+        "description": "Offline Chrome TOTP authenticator for 2FA login. Import QR codes, copy OTP codes, back up accounts, and keep secrets local.",
+        "url": "https://mfa.xuejy.com/",
+        "downloadUrl": "https://chromewebstore.google.com/detail/totp-authenticator-2fa-ot/dhipejmoajhjflafhbibojfoeogbmjgf",
+        "softwareVersion": "2.1.0",
+        "license": "https://opensource.org/licenses/MIT",
+        "codeRepository": "https://github.com/titxue/mfa",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Why are my TOTP codes incorrect?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "TOTP is time-based. Check that your system time and timezone are accurate and synced automatically."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What if a copied code does not work?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Check that the code has not expired, then confirm your system time and selected account are correct."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does data sync with my Google account?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "The extension uses Chrome Storage first. It can sync across devices when the same Google account has Chrome sync enabled."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I install it in developer mode?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Build the project, then open chrome://extensions/, enable developer mode, and load the unpacked dist directory."
+            }
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <main>
+        <h1>TOTP Authenticator - 2FA OTP Code Generator</h1>
+        <p>
+          Generate TOTP codes offline in Chrome. Import QR codes, copy codes quickly,
+          back up accounts, and keep secrets local.
+        </p>
+        <p>
+          <a href="https://chromewebstore.google.com/detail/totp-authenticator-2fa-ot/dhipejmoajhjflafhbibojfoeogbmjgf?utm_source=official_site&utm_medium=website&utm_campaign=install_cta">
+            Install from Chrome Web Store
+          </a>
+        </p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
