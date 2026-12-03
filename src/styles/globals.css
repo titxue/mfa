@@ -2,6 +2,28 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer components {
+  .about-link {
+    @apply inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-sm text-xs font-medium
+      hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring;
+    text-underline-offset: 3px;
+  }
+
+  .about-link svg {
+    @apply shrink-0 text-muted-foreground;
+  }
+
+  .review-star {
+    @apply rounded-sm text-muted-foreground peer-hover:text-foreground
+      peer-checked:fill-current peer-checked:text-foreground
+      peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-ring;
+  }
+
+  .dark input:checked + .review-star {
+    @apply fill-zinc-500 text-zinc-300;
+  }
+}
+
 /* Account cards: quiet at rest, a tinted floating surface while sorting. */
 .account-card {
   --account-accent: 164 72% 32%;

@@ -9,8 +9,8 @@ import {
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
-import { Card, CardContent } from '@/components/ui/card'
-import { Github, Star, Tag, ExternalLink, ChevronDown, Sun, Moon, Monitor } from 'lucide-react'
+import { Card } from '@/components/ui/card'
+import { Github, Star, ArrowUpRight, ChevronDown, Sun, Moon, Monitor } from 'lucide-react'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { ImportExportManager } from '@/utils/import-export'
@@ -66,15 +66,17 @@ function ReviewConfirmation() {
   }
 
   return (
-    <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+    <label className="relative -ms-3.5 grid size-11 shrink-0 place-items-center">
       <input
         type="checkbox"
-        className="size-4 shrink-0 accent-primary disabled:cursor-not-allowed"
+        className="peer absolute inset-0 m-0 size-full cursor-pointer opacity-0 disabled:cursor-wait"
+        aria-label={t('settings.reviewConfirmed')}
+        title={t('settings.reviewConfirmed')}
         checked={confirmed === true}
         disabled={confirmed === null || saving}
         onChange={event => void changeConfirmation(event.currentTarget.checked)}
       />
-      {t('settings.reviewConfirmed')}
+      <Star size={18} aria-hidden="true" className="review-star pointer-events-none" />
     </label>
   )
 }
@@ -339,53 +341,29 @@ export function SettingsModal({
             {/* 关于 */}
             <div className="space-y-3">
               <h3 className="text-sm font-semibold">{t('settings.about')}</h3>
-              <Card className="bg-muted/30">
-                <CardContent className="p-4 space-y-3">
-                  <div className="flex items-start gap-3">
-                    <div className="flex-shrink-0 w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
-                      <Tag className="w-5 h-5 text-primary" />
+              <Card className="bg-muted/20 px-3.5 shadow-none">
+                <div className="flex items-center gap-2.5 border-b py-3.5">
+                  <img src="icons/icon48.png" alt="" width="36" height="36" className="shrink-0 rounded-lg" />
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-baseline gap-x-2">
+                      <p className="text-sm font-semibold">{t('settings.appName')}</p>
+                      <span className="text-xs tabular-nums text-muted-foreground">v{VERSION}</span>
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium">{t('settings.appName')}</p>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        v{VERSION} - {t('settings.appDescription')}
-                      </p>
-                    </div>
+                    <p className="mt-0.5 text-xs text-muted-foreground">{t('settings.appDescription')}</p>
                   </div>
-
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="w-full justify-between"
-                    asChild
-                  >
-                    <a
-                      href={t('settings.appGithubUrl')}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <span className="flex items-center gap-2">
-                        <Github className="w-4 h-4" />
-                        {t('settings.appGithub')}
-                      </span>
-                      <ExternalLink className="w-4 h-4" />
-                    </a>
-                  </Button>
-                  <Button variant="outline" size="sm" className="w-full justify-between" asChild>
-                    <a
-                      href="https://chromewebstore.google.com/detail/dhipejmoajhjflafhbibojfoeogbmjgf/reviews/my-review"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <span className="flex items-center gap-2">
-                        <Star className="w-4 h-4" aria-hidden="true" />
-                        {t('settings.rateExtension')}
-                      </span>
-                      <ExternalLink className="w-4 h-4" aria-hidden="true" />
-                    </a>
-                  </Button>
+                </div>
+                <a className="about-link" href={t('settings.appGithubUrl')} target="_blank" rel="noopener noreferrer">
+                  <Github size={16} className="me-2" aria-hidden="true" />
+                  {t('settings.appGithub')}
+                  <ArrowUpRight size={13} aria-hidden="true" />
+                </a>
+                <div className="flex items-center border-t py-0.5">
                   <ReviewConfirmation />
-                </CardContent>
+                  <a className="about-link" href="https://chromewebstore.google.com/detail/dhipejmoajhjflafhbibojfoeogbmjgf/reviews/my-review" target="_blank" rel="noopener noreferrer">
+                    {t('settings.rateExtension')}
+                    <ArrowUpRight size={13} aria-hidden="true" />
+                  </a>
+                </div>
               </Card>
             </div>
           </div>
