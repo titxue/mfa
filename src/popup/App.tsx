@@ -94,6 +94,7 @@ function UnlockedApp({ state }: { state: ReturnType<typeof useAccounts> }) {
       />
 
       <SettingsModal
+        capacityLayout={state.capacityLayout}
         protected={state.protected}
         revision={state.revision}
         reload={state.reload}
@@ -102,8 +103,8 @@ function UnlockedApp({ state }: { state: ReturnType<typeof useAccounts> }) {
         accounts={accounts}
         onOpenImport={() => { setShowSettings(false); setImportChunks([]) }}
       />
-      {importChunks !== null && <ImportAccountsDialog initialChunks={importChunks} accounts={accounts}
-        onImport={updateAccounts} onClose={() => setImportChunks(null)} />}
+      {importChunks !== null && <ImportAccountsDialog initialChunks={importChunks} accounts={accounts} capacityLayout={state.capacityLayout}
+        saveError={state.error} onImport={updateAccounts} onClose={() => setImportChunks(null)} />}
     </div>
   )
 }

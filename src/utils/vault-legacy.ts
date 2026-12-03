@@ -1,3 +1,4 @@
+import { SyncQuotaError } from './storage-capacity'
 import type { Account } from '@/types'
 import type { VaultRecord, VaultSnapshot, VaultStorage } from './vault'
 import { accountDataVersion, decryptAccounts, deriveKey, encryptAccounts, newSalt, validateAccounts, validateEncrypted } from './vault-crypto'
@@ -203,6 +204,7 @@ export class LegacyVaultService {
     if (protection) copies = await this.transform(copies, protection)
     const target = copies.find(copy => copy.id === targetId)!.record
     const rawTarget = backend === 'accounts' ? { accounts: (target as Extract<LegacyRecord, { mode: 'plain' }>).accounts } : { accountVault: target }
+    await this.storage.preflight?.(rawTarget)
     const intermediate = backend === 'accountVault' && state.raw.accounts !== undefined ? { ...state.raw, accountVault: target } : undefined
     const journal = await complete({ format: 'mfa-legacy-recovery', version: 1, phase: 'prepared',
       source: await legacyFingerprint(state.raw), target: await legacyFingerprint(rawTarget),
@@ -213,8 +215,16 @@ export class LegacyVaultService {
     const prepared = await this.read()
     if (!prepared.legacyMode || canonicalLegacy(prepared.legacyMode.journal) !== canonicalLegacy(journal) ||
       canonicalLegacy(prepared.legacyMode.raw) !== canonicalLegacy(state.raw)) throw new Error('conflict')
-    if (backend === 'accounts') await this.storage.writeAccounts!((target as Extract<LegacyRecord, { mode: 'plain' }>).accounts)
-    else await this.storage.write(target)
+    try {
+      if (backend === 'accounts') await this.storage.writeAccounts!((target as Extract<LegacyRecord, { mode: 'plain' }>).accounts)
+      else await this.storage.write(target)
+    } catch (error) {
+      if (error instanceof SyncQuotaError && !protection && !resolving &&
+        canonicalLegacy(await this.storage.readLegacyJournal()) === canonicalLegacy(journal)) {
+        await this.storage.restoreLegacyJournal?.(state.journal)
+      }
+      throw error
+    }
     let checked = await this.read()
     if (!checked.legacyMode || canonicalLegacy(checked.legacyMode.journal) !== canonicalLegacy(journal) ||
       canonicalLegacy(checked.legacyMode.raw) !== canonicalLegacy(intermediate ?? rawTarget)) throw new Error('conflict')

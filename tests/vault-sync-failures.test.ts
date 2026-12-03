@@ -141,6 +141,7 @@ async function withChromeQuota(total: number, old: number, run: (writes: Record<
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'chrome')
   const writes: Record<string, unknown>[] = []
   Object.defineProperty(globalThis, 'chrome', { configurable: true, value: { storage: { sync: {
+    getKeys: async () => old ? [V2_KEY] : [],
     getBytesInUse: async (key: string | null) => key === null ? total : key === V2_KEY ? old : 0,
     set: async (values: Record<string, unknown>) => { writes.push(structuredClone(values)) },
   } } } })

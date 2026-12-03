@@ -1,7 +1,9 @@
 import type { Account } from '@/types'
 import { LEGACY_RECOVERY_KEY, LegacyVaultService, inspectLegacy, type LegacyJournal, type LegacyState } from './vault-legacy'
 import { browserSyncStorage, causalHeads, dominates, V2_KEY, MIGRATION_PREFIX, type VaultSyncStorage, type SyncRecord, type RecoveryJournal } from './vault-sync'
-import { accountDataVersion, decryptAccounts, deriveKey, encryptAccounts, newSalt, validateAccounts, validateEncrypted, type EncryptedData } from './vault-crypto'
+import { accountDataVersion, decryptAccounts, deriveKey, encryptAccounts, encryptedEnvelope, newSalt, validateAccounts, validateEncrypted, type EncryptedData } from './vault-crypto'
+
+import { canMeasureCapacity, checkSyncWrite, itemBytes, setSyncItems, SyncQuotaError, type CapacityLayout } from './storage-capacity'
 
 export const VAULT_KEY = 'accountVault'
 const SESSION_KEY = 'vaultSession'
@@ -14,9 +16,12 @@ export interface VaultSnapshot {
   accounts: Account[]
   syncState?: 'migration' | 'conflict' | 'pending'
   storageMode?: 'legacy'
+  capacityLayout?: CapacityLayout
 }
 type Session = { salt: string; key: JsonWebKey }
 export interface VaultStorage {
+  preflight?(values: Record<string, unknown>): Promise<void>
+  restoreLegacyJournal?(previous?: LegacyJournal): Promise<void>
   sync?: VaultSyncStorage
   read(): Promise<Record<string, unknown>>
   write(record: VaultRecord): Promise<void>
@@ -30,6 +35,11 @@ export interface VaultStorage {
 let previewSession: Session | undefined
 export const browserVaultStorage: VaultStorage = {
   sync: browserSyncStorage,
+  preflight: checkSyncWrite,
+  async restoreLegacyJournal(previous) {
+    if (previous) await this.writeLegacyJournal!(previous)
+    else await chrome.storage.local.remove(LEGACY_RECOVERY_KEY)
+  },
   async read() {
     if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
       const [synced, local] = await Promise.all([
@@ -44,20 +54,16 @@ export const browserVaultStorage: VaultStorage = {
   },
   async write(record) {
     if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
-      const size = new TextEncoder().encode(VAULT_KEY + JSON.stringify(record)).length
-      if (size > 8192) throw new Error('quota')
-      const total = await chrome.storage.sync.getBytesInUse(null)
-      const old = await chrome.storage.sync.getBytesInUse(VAULT_KEY)
-      if (total - old + size > 102400) throw new Error('quota')
-      await chrome.storage.sync.set({ [VAULT_KEY]: record })
+      const values = { [VAULT_KEY]: record }
+      await checkSyncWrite(values)
+      await setSyncItems(values)
     } else localStorage.setItem(VAULT_KEY, JSON.stringify(record))
   },
   async writeAccounts(accounts) {
     if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
-      const size = new TextEncoder().encode('accounts' + JSON.stringify(accounts)).length
-      const [total, old] = await Promise.all([chrome.storage.sync.getBytesInUse(null), chrome.storage.sync.getBytesInUse('accounts')])
-      if (size > 8192 || total - old + size > 102400) throw new Error('quota')
-      await chrome.storage.sync.set({ accounts })
+      const values = { accounts }
+      await checkSyncWrite(values)
+      await setSyncItems(values)
     } else localStorage.setItem('accounts', JSON.stringify(accounts))
   },
   async readLegacyJournal() {
@@ -142,6 +148,43 @@ function validateSync(value: unknown): asserts value is SyncRecord {
       !Object.keys(v.vector).length || Object.values(v.vector).some(n => !Number.isSafeInteger(n) || n < 1)) throw new Error('invalid')
   validateRecord(v.record)
   if (v.record.revision !== v.id) throw new Error('invalid')
+}
+
+const SIZE_ID = '00000000-0000-4000-8000-000000000000'
+const migrationGuard = (revision: string) => ({ version: 2, revision, mode: 'migrated', target: V2_KEY })
+
+function nextVector(state: State, deviceId: string) {
+  const vector: Record<string, number> = {}
+  for (const head of state.heads) for (const [device, count] of Object.entries(head.vector)) vector[device] = Math.max(vector[device] ?? 0, count)
+  vector[deviceId] = Math.max(state.journal?.counter ?? 0, vector[deviceId] ?? 0) + 1
+  return vector
+}
+
+/** Only structural sizes leave the vault. Reuse the records already inspected for this snapshot. */
+function capacityLayout(state: State): CapacityLayout {
+  const legacy = state.legacyMode
+  const head = state.heads[0]
+  const record = legacy?.record ?? head?.record
+  const encrypted = record?.mode === 'encrypted'
+  const empty = encrypted ? { ...record, data: { ...record.data, ciphertext: '' } } :
+    { ...record, accounts: [] }
+  const payloadMarker = encrypted ? 0 : 2
+  // Existing records may contain historical fields. New saves rebuild the envelope.
+  const nextBody = encrypted ? { mode: 'encrypted', data: encryptedEnvelope(1, record.data.salt, 'A'.repeat(16), '') } :
+    { mode: 'plain', accounts: [] }
+  const nextRecord = { ...nextBody, version: legacy ? 1 : 2, revision: SIZE_ID }
+  const currentKey = legacy?.backend ?? (head ? Object.keys(state.syncRaw).find(key => (state.syncRaw[key] as SyncRecord).id === head.id)! : null)
+  const targetKey = legacy?.backend ?? (head ? V2_KEY : MIGRATION_PREFIX + SIZE_ID)
+  const currentValue = legacy ? (legacy.backend === 'accounts' ? [] : empty) : { ...head, record: empty }
+  const retiredKeys = Object.keys(state.syncRaw).filter(key => key.startsWith(MIGRATION_PREFIX))
+  const targetValue = legacy ? (legacy.backend === 'accounts' ? [] : nextRecord) :
+    { id: SIZE_ID, vector: nextVector(state, state.journal?.deviceId ?? SIZE_ID), record: nextRecord }
+  const ciphertext = encrypted ? record.data.ciphertext : undefined
+  return { currentKey, targetKey, currentHeader: currentKey ? itemBytes(currentKey, currentValue) - payloadMarker : 0,
+    targetHeader: itemBytes(targetKey, targetValue) - payloadMarker, retiredKeys,
+    guard: legacy ? undefined : { key: VAULT_KEY, size: itemBytes(VAULT_KEY, migrationGuard(SIZE_ID)) },
+    encryptedBytes: ciphertext === undefined ? undefined : ciphertext.length / 4 * 3 -
+      (ciphertext.endsWith('==') ? 2 : ciphertext.endsWith('=') ? 1 : 0) - 16 }
 }
 
 /** Background-owned storage. Reads never create, migrate, clean up or repair records. */
@@ -254,18 +297,20 @@ export class VaultService {
     try { return await decryptAccounts(record.data, key) }
     catch (error) { await this.storage.setSession(); throw error }
   }
-  async snapshot(): Promise<VaultSnapshot> {
+  async snapshot(includeCapacity = false): Promise<VaultSnapshot> {
     const state = await this.state()
-    if (state.legacyMode) return this.legacyService().snapshot(state)
+    const withLayout = (snapshot: VaultSnapshot): VaultSnapshot =>
+      includeCapacity && !snapshot.locked && canMeasureCapacity() ? { ...snapshot, capacityLayout: capacityLayout(state) } : snapshot
+    if (state.legacyMode) return withLayout(await this.legacyService().snapshot(state))
     if (state.state !== 'ready') return {
       revision: state.revision, protected: [...state.records, ...(state.legacy ? [state.legacy] : [])].some(v => v.record.mode === 'encrypted'),
       locked: true, accounts: [], syncState: state.state,
     }
     const record = state.heads[0]?.record
-    if (!record) return { revision: 'empty', protected: false, locked: false, accounts: [] }
+    if (!record) return withLayout({ revision: 'empty', protected: false, locked: false, accounts: [] })
     const key = await this.key(record)
     const locked = record.mode === 'encrypted' && !key
-    return { revision: record.revision, protected: record.mode === 'encrypted', locked, accounts: locked ? [] : await this.accounts(record) }
+    return withLayout({ revision: record.revision, protected: record.mode === 'encrypted', locked, accounts: locked ? [] : await this.accounts(record) })
   }
   private async expected(revision: string): Promise<State> {
     const state = await this.state()
@@ -338,12 +383,17 @@ export class VaultService {
     const replacements = new Map(resume?.conflicts.map(value => [value.id, value]) ?? [])
     if (resume) previous = { ...previous, conflicts: resume.conflicts, legacy: resume.legacy }
     previous = { ...previous, rekey: undefined }
-    const vector: Record<string, number> = {}
-    for (const head of latest.heads) for (const [device, count] of Object.entries(head.vector)) vector[device] = Math.max(vector[device] ?? 0, count)
-    const counter = Math.max(previous.counter, vector[previous.deviceId] ?? 0) + 1
-    vector[previous.deviceId] = counter
+    const vector = nextVector(latest, previous.deviceId)
+    const counter = vector[previous.deviceId]
     const id = crypto.randomUUID()
     const candidate: SyncRecord = { id, vector, record: { ...record, version: 2, revision: id } }
+    const candidateKey = migration ? MIGRATION_PREFIX + id : V2_KEY
+    const guard = migrationGuard(id)
+    const writes = { [candidateKey]: candidate, [VAULT_KEY]: guard }
+    const port = this.port()
+    const batch = canMeasureCapacity() && !seal && !resolving && latest.state === 'ready' && !latest.legacy && port.writeBatch
+    if (!batch) await this.storage.preflight?.({ [candidateKey]: candidate })
+    await this.storage.preflight?.(writes)
     const archived = resolving || seal?.recoveryPasswords ? [...latest.records, ...(latest.legacy ? [latest.legacy] : [])].map(original => {
       const value = replacements.get(original.id) ?? original
       return { ...value, recoveryOnly: true, vector: Object.keys(value.vector).length ? value.vector : vector,
@@ -366,15 +416,26 @@ export class VaultService {
     }
     if ((await this.state()).revision !== latest.revision) throw new Error('conflict')
     await this.writeLocal(journal)
-    await this.port().write(candidate, migration)
+    if (batch) {
+      // Ordinary account edits can publish the record and its compatibility guard in one local set.
+      const prepared = await this.state()
+      if (canonical(prepared.localRaw) !== canonical(journal) || canonical(prepared.syncRaw) !== canonical(latest.syncRaw) ||
+        canonical(prepared.raw) !== canonical(latest.raw)) throw new Error('conflict')
+      try { await batch(writes) }
+      catch (error) {
+        if (error instanceof SyncQuotaError && canonical(await port.readLocal()) === canonical(journal)) {
+          await port.restoreLocal?.(latest.journal)
+        }
+        throw error
+      }
+    } else await port.write(candidate, migration)
     const written = (await this.port().read())[migration ? MIGRATION_PREFIX + id : V2_KEY]
     if (canonical(written) !== canonical(candidate)) throw new Error('conflict')
     const checked = await this.state()
-    if (canonical(checked.localRaw) !== canonical(journal) || canonical(checked.raw) !== canonical(latest.raw)) throw new Error('conflict')
+    if (canonical(checked.localRaw) !== canonical(journal) || canonical(checked.raw) !== canonical(batch ? { ...latest.raw, [VAULT_KEY]: guard } : latest.raw)) throw new Error('conflict')
     if (checked.invalid || checked.state === 'conflict' || checked.heads.length !== 1 || checked.heads[0].id !== id) throw new Error('syncConflict')
     // The original data is now recoverable locally and in V2 before old clients are stopped.
-    const guard = { version: 2, revision: id, mode: 'migrated', target: V2_KEY }
-    await this.storage.write(guard as unknown as VaultRecord)
+    if (!batch) await this.storage.write(guard as unknown as VaultRecord)
     const guarded = await this.storage.read()
     if (canonical(guarded[VAULT_KEY]) !== canonical(guard)) throw new Error('storageError')
     if (canonical(guarded) !== canonical({ ...latest.raw, [VAULT_KEY]: guard })) throw new Error('syncConflict')

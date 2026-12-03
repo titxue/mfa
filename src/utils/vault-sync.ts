@@ -1,3 +1,4 @@
+import { checkSyncWrite, setSyncItems } from './storage-capacity'
 import type { VaultRecord } from './vault'
 
 export const V2_KEY = 'accountVaultV2'
@@ -29,16 +30,22 @@ export interface RecoveryJournal {
   rekey?: RecoveryRekey
 }
 export interface VaultSyncStorage {
+  writeBatch?(values: Record<string, unknown>): Promise<void>
+  restoreLocal?(previous: RecoveryJournal | undefined): Promise<void>
   read(): Promise<Record<string, unknown>>
   write(value: SyncRecord, migration: boolean): Promise<void>
   removeCandidates(ids: string[]): Promise<void>
   readLocal(): Promise<unknown>
   writeLocal(value: RecoveryJournal): Promise<void>
 }
-const quota = (values: Record<string, unknown>) => Object.entries(values).every(([key, value]) =>
-  new TextEncoder().encode(key + JSON.stringify(value)).length <= 8192)
-
 export const browserSyncStorage: VaultSyncStorage = {
+  async writeBatch(values) {
+    await setSyncItems(values)
+  },
+  async restoreLocal(previous) {
+    if (previous) await this.writeLocal(previous)
+    else await chrome.storage.local.remove(RECOVERY_KEY)
+  },
   async read() {
     if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
       const all = await chrome.storage.sync.get(null)
@@ -51,11 +58,8 @@ export const browserSyncStorage: VaultSyncStorage = {
     const key = migration ? MIGRATION_PREFIX + value.id : V2_KEY
     if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
       const values = { [key]: value }
-      if (!quota(values)) throw new Error('quota')
-      const size = new TextEncoder().encode(key + JSON.stringify(value)).length
-      const [total, old] = await Promise.all([chrome.storage.sync.getBytesInUse(null), chrome.storage.sync.getBytesInUse(key)])
-      if (total - old + size > 102400) throw new Error('quota')
-      await chrome.storage.sync.set(values)
+      await checkSyncWrite(values)
+      await setSyncItems(values)
     } else localStorage.setItem(key, JSON.stringify(value))
   },
   async removeCandidates(ids) {

@@ -43,3 +43,32 @@ output/playwright/
 # Local Steam linking checkpoints and generated account backups
 .steam-link/
 tools/steam-link/runtime.mjs
+
+# Working copies of store submissions, QA notes and design drafts
+/listing-opt/
+/CHROMEWEBSTORE.md
+/docs/PR6-*.md
+/docs/STORE-FEATURE-COVERAGE-*.md
+/docs/RELEASE-2.3.9.md
+/docs/RELEASE-2.4.0.md
+/docs/RELEASE-2.4.1.md
+/docs/TOTP官网体验优化PRD.docx
+/docs/TOTP官网体验优化PRD.html
+/docs/assets/store/
+/docs/ACCOUNT-STORAGE-CAPACITY-PRD.md
+/docs/account-storage-prototype.html
+/docs/assets/account-storage-capacity*.png
+
+# Local credentials, extension signing keys and exported accounts
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+*.pem
+*.p12
+*.pfx
+*.crx
+*.maFile
+totp-accounts-*.json

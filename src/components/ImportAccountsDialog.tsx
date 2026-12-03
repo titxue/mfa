@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -12,9 +12,15 @@ import type { Account } from '@/types'
 import { toast } from 'sonner'
 import { ChevronDown } from 'lucide-react'
 
+import { useStorageCapacity } from '@/hooks/useStorageCapacity'
+import { payloadBytes, projectCapacity, type CapacityLayout } from '@/utils/storage-capacity'
+import { ImportCapacity } from './StorageCapacity'
+
 type Source = File | string
 interface EncryptedSource { text: string; identity: string; label?: string }
 interface Props {
+  saveError?: string
+  capacityLayout?: CapacityLayout
   initialChunks: ImportChunk[]
   accounts: Account[]
   onImport: (accounts: Account[]) => Promise<boolean>
@@ -22,7 +28,7 @@ interface Props {
 }
 
 /** Mounted only for one import session; closing or locking drops all temporary secrets. */
-export function ImportAccountsDialog({ initialChunks, accounts, onImport, onClose }: Props) {
+export function ImportAccountsDialog({ initialChunks, accounts, capacityLayout, saveError, onImport, onClose }: Props) {
   const { t, locale } = useI18n()
   const s = importStrings(locale), security = securityStrings(locale)
   const queue = importQueueStrings(locale)
@@ -38,8 +44,20 @@ export function ImportAccountsDialog({ initialChunks, accounts, onImport, onClos
   const fileInput = useRef<HTMLInputElement>(null)
   const alive = useRef(true), working = useRef(false)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
-  const preview = importPreview(chunks, accounts)
-  const selected = preview.accounts.filter(a => !excluded.has(a.name))
+  const preview = useMemo(() => importPreview(chunks, accounts), [chunks, accounts])
+  const selected = useMemo(() => preview.accounts.filter(a => !excluded.has(a.name)), [preview, excluded])
+  const checkCapacity = !!capacityLayout && preview.complete && !pending.length && selected.length > 0
+  const { result, refresh } = useStorageCapacity(checkCapacity ? capacityLayout : undefined)
+  const payload = useMemo(() => checkCapacity ? payloadBytes([...accounts, ...selected], capacityLayout.encryptedBytes !== undefined) : 0,
+    [accounts, selected, capacityLayout, checkCapacity])
+  const projection = result?.reading && capacityLayout && projectCapacity(capacityLayout, result.reading, payload)
+  const removingOneFits = useMemo(() => {
+    if (!capacityLayout || !result?.reading || result.reading.blocked || !projection || projection.free >= 0 || selected.length < 2) return false
+    // If even removing the smallest selection suffices, any single checkbox will do.
+    const smallest = selected.reduce((min, account) => Math.min(min, payloadBytes(account, capacityLayout.encryptedBytes !== undefined)), Infinity)
+    return projectCapacity(capacityLayout, result.reading, payload - smallest - 1).free >= 0
+  }, [capacityLayout, result, projection?.free, selected, payload])
+  const cannotFit = checkCapacity && (!projection || projection.free < 0 || result?.reading?.blocked)
   const parse = (source: Source, key?: string) => typeof source === 'string'
     ? parseImportText(source, key) : ImportExportManager.parseFile(source, key)
 
@@ -87,7 +105,15 @@ export function ImportAccountsDialog({ initialChunks, accounts, onImport, onClos
     if (working.current || !preview.complete || pending.length || !selected.length) return
     working.current = true; setBusy(true); setError('')
     try {
-      if (!await onImport([...accounts, ...selected])) throw new Error('storageError')
+      if (capacityLayout) {
+        const latest = await refresh()
+        if (!alive.current || !latest || latest.blocked || projectCapacity(capacityLayout, latest, payload).free < 0) return
+      }
+      if (!await onImport([...accounts, ...selected])) {
+        if (alive.current && capacityLayout) await refresh()
+        if (alive.current) setError('saveFailed')
+        return
+      }
       if (!alive.current) return
       toast.success(t('toast.import_success', { imported: selected.length }))
       onClose()
@@ -151,7 +177,7 @@ export function ImportAccountsDialog({ initialChunks, accounts, onImport, onClos
           <div className="divide-y rounded-md border">
             {preview.accounts.map(account => <label key={account.name} className="flex cursor-pointer items-start gap-3 p-3 text-sm">
               <input type="checkbox" className="mt-0.5 shrink-0 accent-primary" checked={!excluded.has(account.name)} disabled={busy}
-                onChange={event => { const checked = event.target.checked; setExcluded(current => { const next = new Set(current); if (checked) next.delete(account.name); else next.add(account.name); return next }) }} />
+                onChange={event => { const checked = event.target.checked; setError(''); setExcluded(current => { const next = new Set(current); if (checked) next.delete(account.name); else next.add(account.name); return next }) }} />
               <span className="min-w-0 break-words [overflow-wrap:anywhere]">{account.name}
                 {account.type === 'steam' && <span className="block text-xs text-muted-foreground">Steam Guard</span>}
               </span>
@@ -169,13 +195,15 @@ export function ImportAccountsDialog({ initialChunks, accounts, onImport, onClos
           </li>)}</ul>
         </div>}
         {(chunks.length > 0 || pending.length > 0) && <Button variant="ghost" size="sm" disabled={busy} onClick={() => { setChunks([]); setExcluded(new Set()); setPending([]); encryptedSources.current.clear(); setPassword(''); setText(''); setTextOpen(true); setError('') }}>{s.reset}</Button>}
-        {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+        {error && <p role="alert" className="text-xs text-destructive">{error === 'saveFailed' ? securityError(locale, new Error(saveError || 'storageError')) : error}</p>}
       </div>
       <div className="shrink-0 space-y-2 border-t px-5 py-4">
+        {checkCapacity && <ImportCapacity removingOneFits={removingOneFits} result={result} projection={projection} retry={refresh} />}
+        {capacityLayout && preview.accounts.length > 0 && !selected.length && <p role="status" className="text-xs text-muted-foreground">{t('storage.select')}</p>}
         {pending.length > 0 && <p role="status" className="text-xs text-muted-foreground">{importMessage(queue.waiting, { count: pending.length })}</p>}
         <div className="flex gap-2">
         <Button className="flex-1" variant="outline" disabled={busy} onClick={onClose}>{t('button.cancel')}</Button>
-        <Button className="flex-1" disabled={busy || !selected.length || !preview.complete || pending.length > 0} onClick={() => void confirm()}>
+        <Button className="flex-1" disabled={busy || cannotFit || !selected.length || !preview.complete || pending.length > 0} onClick={() => void confirm()}>
           {busy ? security.loading : `${t('button.import')} (${selected.length})`}
         </Button>
         </div>

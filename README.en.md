@@ -145,6 +145,8 @@ Password protection is off by default. Without it, the extension does not encryp
 - **Sync boundaries**: A successful local save does not confirm delivery to another device. Offline devices may retain old copies. Simultaneous edits on several devices are not guaranteed to merge.
 - **Capacity**: All accounts share one sync record, subject to approximately 8 KB per item and 100 KB in total. Oversized writes fail rather than truncating accounts. See the [Chrome Storage documentation](https://developer.chrome.com/docs/extensions/reference/api/storage#sync).
 
+Open Settings → Account management → Storage space to see the free space in the account vault and sync storage, along with an estimate of how many more accounts will fit. The import preview checks the size of the accounts you select.
+
 QR codes and backups contain secrets that can restore verification codes. Store them carefully. See [passphrase protection and Chrome sync](docs/PASSWORD_PROTECTION.md) (Chinese) for implementation details and limitations.
 
 <details>
@@ -291,8 +293,8 @@ Check the extension ID, Chrome account, and extension data sync settings on both
 - [Password protection and sync](docs/PASSWORD_PROTECTION.md) (Chinese)
 - [Site access and webpage menus](docs/SITE_ACCESS.md) (Chinese)
 - [Local Steam linking helper](tools/steam-link/README.md) (Chinese)
-- [Store feature compatibility review](docs/STORE-FEATURE-COVERAGE-20261102.md) (Chinese)
-- [2.3.9 release and upgrade verification](docs/RELEASE-2.3.9.md) (Chinese)
+- [Legacy account storage compatibility](docs/LEGACY-STORAGE-COMPATIBILITY.md)
+- [OTP parameters and sync recovery](docs/OTP-PARAMETER-COMPATIBILITY.md)
 - [GitHub Releases](https://github.com/titxue/mfa/releases)
 
 Use [Issues](https://github.com/titxue/mfa/issues) for bugs and suggestions, or submit a [Pull Request](https://github.com/titxue/mfa/pulls). Include reproduction steps, browser version, and extension version in bug reports. Do not submit real account secrets, QR codes, or backups. Code changes should pass relevant tests, type checks, and builds, with both README versions kept in sync.

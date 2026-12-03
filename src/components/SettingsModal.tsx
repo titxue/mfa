@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { Card } from '@/components/ui/card'
-import { Github, Star, ArrowUpRight, ChevronDown, Sun, Moon, Monitor } from 'lucide-react'
+import { Github, Star, ArrowUpRight, ChevronRight, HardDrive, ChevronDown, Sun, Moon, Monitor } from 'lucide-react'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { ImportExportManager } from '@/utils/import-export'
@@ -37,6 +37,10 @@ import { securityStrings, securityError } from '@/locales/security'
 import { vaultRequest } from '@/utils/vault-client'
 import { importStrings } from '@/locales/import'
 import { bindingStrings } from '@/steam-link/strings'
+
+import { useStorageCapacity } from '@/hooks/useStorageCapacity'
+import type { CapacityLayout } from '@/utils/storage-capacity'
+import { StorageDetails, useEstimate } from './StorageCapacity'
 
 function ReviewConfirmation() {
   const { t, locale } = useI18n()
@@ -82,6 +86,7 @@ function ReviewConfirmation() {
 }
 
 interface SettingsModalProps {
+  capacityLayout?: CapacityLayout
   open: boolean
   onOpenChange: (open: boolean) => void
   accounts: Account[]
@@ -100,12 +105,26 @@ export function SettingsModal({
   accounts,
   onOpenImport,
   protected: protectedMode,
+  capacityLayout,
   revision,
   reload
 }: SettingsModalProps) {
   const { t, locale, setLocale, resetLanguage } = useI18n()
   const { theme, saving: themeSaving, setTheme } = useTheme()
   const { settings, loading: settingsLoading, saving: settingsSaving, updateSettings } = useSettings()
+  const [details, setDetails] = React.useState(false)
+  const entry = useRef<HTMLButtonElement>(null)
+  const title = useRef<HTMLHeadingElement>(null)
+  const { result, refresh } = useStorageCapacity(open ? capacityLayout : undefined)
+  const estimate = useEstimate(capacityLayout, result, accounts.length)
+  const returnToSettings = () => {
+    setDetails(false)
+    requestAnimationFrame(() => entry.current?.focus({ preventScroll: true }))
+  }
+  useEffect(() => {
+    if (!open) setDetails(false)
+    else if (details) title.current?.focus({ preventScroll: true })
+  }, [open, details])
   const [languageSaving, setLanguageSaving] = React.useState(false)
   const s = securityStrings(locale)
   const [plainExport, setPlainExport] = React.useState(false)
@@ -199,16 +218,17 @@ export function SettingsModal({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="flex max-h-[calc(100vh-2rem)] flex-col gap-0 overflow-hidden p-0">
+      <Dialog open={open} onOpenChange={value => { if (!value && details) returnToSettings(); else onOpenChange(value) }}>
+        <DialogContent closeLabel={details ? t('button.close') : undefined} className="flex max-h-[calc(100vh-2rem)] flex-col gap-0 overflow-hidden p-0">
           <DialogHeader className="shrink-0 border-b px-6 py-5">
-            <DialogTitle>{t('settings.title')}</DialogTitle>
+            <DialogTitle ref={title} tabIndex={-1} className="outline-none">{t(details ? 'storage.title' : 'settings.title')}</DialogTitle>
             <DialogDescription className="sr-only">
-              {t('settings.language')}
+              {details ? estimate.summary : t('settings.language')}
             </DialogDescription>
           </DialogHeader>
 
-          <div className="min-h-0 space-y-6 overflow-y-auto overscroll-contain px-6 py-5">
+          {details && <StorageDetails result={result} estimate={estimate} count={accounts.length} encrypted={protectedMode} retry={refresh} />}
+          <div hidden={details} className="min-h-0 space-y-6 overflow-y-auto overscroll-contain px-6 py-5">
             <fieldset disabled={themeSaving} className="space-y-2">
               <legend className="text-sm font-semibold">{t('settings.appearance')}</legend>
               <div className="grid grid-cols-3 gap-2">
@@ -315,6 +335,15 @@ export function SettingsModal({
             <div className="space-y-2">
               <h3 className="text-sm font-semibold">{t('settings.accountManagement')}</h3>
               <div className="space-y-2">
+                {capacityLayout && <Button ref={entry} variant="outline" dir={locale === 'ar-SA' ? 'rtl' : 'ltr'}
+                  className="h-auto w-full justify-start gap-3 whitespace-normal px-3 py-2.5 text-start" onClick={() => setDetails(true)}>
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"><HardDrive size={16} aria-hidden /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">{t('storage.title')}</span>
+                    <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{estimate.summary}</span>
+                  </span>
+                  <ChevronRight size={15} aria-hidden className="shrink-0 text-muted-foreground rtl:rotate-180" />
+                </Button>}
                 <Button variant="outline" className="w-full" onClick={handleExport}>
                   {t('settings.export')}
                 </Button>

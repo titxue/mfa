@@ -43,12 +43,15 @@ export async function deriveKey(password: string, salt: string): Promise<CryptoK
     material, { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt'])
 }
 export const newSalt = (): string => toBase64(crypto.getRandomValues(new Uint8Array(16)))
+export function encryptedEnvelope(version: 1 | 2, salt: string, iv: string, ciphertext: string): EncryptedData {
+  return { format: 'mfa-encrypted', version, kdf: 'PBKDF2-SHA256', iterations: 600000, salt, iv, ciphertext }
+}
+
 export async function encryptAccounts(accounts: Account[], key: CryptoKey, salt: string): Promise<EncryptedData> {
   validateAccounts(accounts)
   const iv = crypto.getRandomValues(new Uint8Array(12))
   const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(accounts)))
-  return { format: 'mfa-encrypted', version: accountDataVersion(accounts), kdf: 'PBKDF2-SHA256', iterations: 600000, salt,
-    iv: toBase64(iv), ciphertext: toBase64(new Uint8Array(ciphertext)) }
+  return encryptedEnvelope(accountDataVersion(accounts), salt, toBase64(iv), toBase64(new Uint8Array(ciphertext)))
 }
 export async function decryptAccounts(data: EncryptedData, key: CryptoKey): Promise<Account[]> {
   validateEncrypted(data)

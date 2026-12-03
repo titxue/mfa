@@ -145,6 +145,8 @@ bun run build
 - **同步边界**：本机保存成功不代表其他设备已收到更新；离线设备可能仍保留旧副本。同时在多台设备编辑不保证自动合并。
 - **容量限制**：所有账户保存在单条同步记录中，受单项约 8 KB、同步总量约 100 KB 的限制。超限会报告失败，不会截断账户。配额见 [Chrome Storage 文档](https://developer.chrome.com/docs/extensions/reference/api/storage#sync)。
 
+打开「设置 → 账户管理 → 存储空间」可查看账户库和同步区的剩余容量，以及预计还能保存的账户数。导入预览会按勾选的账户计算占用。
+
 二维码和备份文件包含可恢复验证码的密钥，应妥善保存。详细实现与使用边界见[密码保护与 Chrome 同步](docs/PASSWORD_PROTECTION.md)。
 
 <details>
@@ -291,8 +293,8 @@ npm --prefix website run build
 - [密码保护与同步](docs/PASSWORD_PROTECTION.md)
 - [网站授权与网页菜单](docs/SITE_ACCESS.md)
 - [Steam 本地绑定助手](tools/steam-link/README.md)
-- [商店功能兼容性检查](docs/STORE-FEATURE-COVERAGE-20261102.md)
-- [2.3.9 发布与升级验证记录](docs/RELEASE-2.3.9.md)
+- [旧版账户存储兼容性](docs/LEGACY-STORAGE-COMPATIBILITY.md)
+- [验证码参数与同步恢复](docs/OTP-PARAMETER-COMPATIBILITY.md)
 - [GitHub Releases](https://github.com/titxue/mfa/releases)
 
 欢迎通过 [Issues](https://github.com/titxue/mfa/issues) 反馈问题或提出建议，通过 [Pull Requests](https://github.com/titxue/mfa/pulls) 提交改进。问题报告请附复现步骤、浏览器版本和扩展版本，不要提交真实账户密钥、二维码或备份文件。代码改动请通过相关测试、类型检查和构建，并同步更新中英文文档。

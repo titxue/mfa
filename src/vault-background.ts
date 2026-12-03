@@ -60,7 +60,7 @@ chrome.runtime.onMessage.addListener((message: VaultRequest, sender, respond) =>
     }
     const m = message
     switch (m.action) {
-      case 'snapshot': return vault.snapshot()
+      case 'snapshot': return vault.snapshot(true)
       case 'summaries': {
         const snapshot = await vault.snapshot()
         return { ...snapshot, settings: await StorageManager.getSettings(), language: await StorageManager.getLanguage(), accounts: snapshot.accounts.map(({ name, website, type, period }) => ({ name, website, period: type === 'steam' ? 30 : (period ?? 30) })) }
@@ -90,7 +90,7 @@ chrome.runtime.onMessage.addListener((message: VaultRequest, sender, respond) =>
       default: throw new Error('invalid')
     }
     await notify(false, m.action === 'unlock')
-    return vault.snapshot()
+    return vault.snapshot(true)
   }).then(value => respond({ ok: true, value }), error => {
     const known = ['locked', 'conflict', 'invalid', 'passwordError', 'passwordLength', 'recoveryPasswordRequired', 'quota', 'denied', 'syncConflict', 'syncPending', 'migrationRequired', 'legacyUnsupported', 'legacyHistoryMigration']
     respond({ ok: false, error: known.includes(error?.message) ? error.message : 'storageError' })

@@ -240,7 +240,7 @@ import { xxXX } from './xx-XX'
 3. **布局问题**：拖拽 Overlay 必须使用 `fixed` 定位并放在 DialogContent 最后，避免影响 grid 布局
 4. **事件清理**：粘贴事件监听器必须在 useEffect 的 cleanup 函数中移除
 5. **QR 解析性能**：jsQR 处理大图片可能较慢，可在 `qr-parser.ts` 中添加图片缩放优化
-6. **Chrome Storage 限制**：单个 key 最大 8KB，整体配额约 10MB（SYNC）或无限制（LOCAL）
+6. **Chrome Storage 限制**：同步区单条上限 8,192 B，总量上限 102,400 B，最多 512 条。详见 [Chrome Storage API](https://developer.chrome.com/docs/extensions/reference/api/storage#property-sync)。
 
 ## 扩展权限说明
 
